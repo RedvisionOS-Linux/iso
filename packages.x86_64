@@ -137,7 +137,14 @@ vulkan-radeon
 vulkan-intel
 
 # KDE Plasma (Wayland) и менеджер входа
-plasma-meta
+plasma-desktop
+kscreen
+plasma-nm
+plasma-pa
+bluedevil
+powerdevil
+kde-gtk-config
+breeze-gtk
 sddm
 konsole
 dolphin
