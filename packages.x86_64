@@ -154,7 +154,6 @@ spectacle
 gwenview
 xdg-desktop-portal-kde
 xorg-xwayland
-
 # Сеть, звук и базовые инструменты
 networkmanager
 pipewire
@@ -166,6 +165,5 @@ bluez-utils
 firefox
 git
 base-devel
-archinstall
-redvision-os-release
 redvision-plasmoids
+redvision-settings
