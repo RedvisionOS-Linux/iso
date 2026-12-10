@@ -15,7 +15,7 @@ jobs:
       - name: Скачивание конфигурации iso
         uses: actions/checkout@v4
 
-      - name: Сборка ISO в контейнере Arch Linux
+      - name: Сборка и подготовка ISO в контейнере Arch Linux
         run: |
           docker run --privileged --rm \
             -v "${{ github.workspace }}:/workspace" \
@@ -23,24 +23,23 @@ jobs:
               pacman -Syu --noconfirm archiso git
               mkdir -p /workspace/out /workspace/release_files
               mkarchiso -v -w /tmp/work -o /workspace/out /workspace
+
+              ISO_FILE=$(ls /workspace/out/*.iso | head -n 1)
+              ISO_NAME=$(basename "$ISO_FILE")
+              FILE_SIZE=$(stat -c%s "$ISO_FILE")
+              LIMIT=2093796556
+
+              if [ "$FILE_SIZE" -gt "$LIMIT" ]; then
+                echo "Размер образа превышает 1.95 ГБ, разбиваем на части по 1900 МБ..."
+                split -b 1900M "$ISO_FILE" "/workspace/release_files/${ISO_NAME}.part."
+                printf "Образ превышает лимит GitHub в 2 ГБ и разбит на части.\n\n### Как собрать ISO обратно:\n**Linux / macOS:**\n\`\`\`bash\ncat ${ISO_NAME}.part.* > ${ISO_NAME}\n\`\`\`\n\n**Windows (CMD):**\n\`\`\`cmd\ncopy /b ${ISO_NAME}.part.* ${ISO_NAME}\n\`\`\`\n" > /workspace/release_notes.txt
+              else
+                echo "Размер образа в пределах лимита 2 ГБ, публикуем целиком."
+                mv "$ISO_FILE" "/workspace/release_files/${ISO_NAME}"
+                echo "Готовый загрузочный образ Redvision OS." > /workspace/release_notes.txt
+              fi
+              chmod -R 777 /workspace/release_files /workspace/release_notes.txt
             '
-
-      - name: Подготовка файлов (разбивка если > 1.95 ГБ)
-        run: |
-          ISO_FILE=$(ls out/*.iso | head -n 1)
-          ISO_NAME=$(basename "$ISO_FILE")
-          FILE_SIZE=$(stat -c%s "$ISO_FILE")
-          LIMIT=2093796556
-
-          if [ "$FILE_SIZE" -gt "$LIMIT" ]; then
-            echo "Размер образа превышает 1.95 ГБ, разбиваем на части по 1900 МБ..."
-            split -b 1900M "$ISO_FILE" "release_files/${ISO_NAME}.part."
-            printf "Образ превышает лимит GitHub в 2 ГБ и разбит на части.\n\n### Как собрать ISO обратно:\n**Linux / macOS:**\n\`\`\`bash\ncat ${ISO_NAME}.part.* > ${ISO_NAME}\n\`\`\`\n\n**Windows (CMD):**\n\`\`\`cmd\ncopy /b ${ISO_NAME}.part.* ${ISO_NAME}\n\`\`\`\n" > release_notes.txt
-          else
-            echo "Размер образа в пределах лимита 2 ГБ, публикуем целиком."
-            mv "$ISO_FILE" "release_files/${ISO_NAME}"
-            echo "Готовый загрузочный образ Redvision OS." > release_notes.txt
-          fi
 
       - name: Публикация ISO в GitHub Releases
         uses: softprops/action-gh-release@v2
