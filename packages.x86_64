@@ -125,7 +125,6 @@ xdg-utils
 xfsprogs
 xl2tpd
 zsh
-redvision-os-release
 # Ядро и драйверы
 linux-zen
 linux-zen-headers
