@@ -1,4 +1,4 @@
-# Redvision OS — ISO Builder
+# ISO Builder
 
 Репозиторий конфигурации `archiso` и автоматической сборки загрузочных образов **Redvision OS (x86_64)**.
 
