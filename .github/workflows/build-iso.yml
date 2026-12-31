@@ -25,7 +25,7 @@ jobs:
       - name: Сборка и подготовка ISO в контейнере Arch Linux
         run: |
           set -euo pipefail
-          rm -rf out release_files release_notes.txt
+          rm -rf out release_files release_notes.txt release_meta
           mkdir -p out release_files
           docker run --privileged --rm \
             -v "$PWD:/workspace" \
@@ -51,19 +51,62 @@ jobs:
                 echo "Размер образа превышает 1.95 ГБ, разбиваем на части по 1900 МБ..."
                 split -b 1900M "$ISO_FILE" "/workspace/release_files/${ISO_NAME}.part."
                 (cd /workspace/release_files && sha256sum "${ISO_NAME}.part."* > sha256sums.txt)
-                printf "Образ превышает лимит GitHub в 2 ГБ и разбит на части по 1900 МБ.\n\n### Как собрать ISO обратно:\n**Linux / macOS:**\n```bash\ncat ${ISO_NAME}.part.* > ${ISO_NAME}\nsha256sum -c sha256sums.txt\n```\n\n**Windows (CMD):**\n```cmd\ncopy /b ${ISO_NAME}.part.* ${ISO_NAME}\n```\n\nКонтрольные суммы частей — в файле `sha256sums.txt`.\n" > /workspace/release_notes.txt
+                printf "split=1\niso=%s\n" "$ISO_NAME" > /workspace/release_meta
               else
                 echo "Размер образа в пределах лимита 2 ГБ, публикуем целиком."
                 mv "$ISO_FILE" "/workspace/release_files/${ISO_NAME}"
                 (cd /workspace/release_files && sha256sum "${ISO_NAME}" > sha256sums.txt)
-                printf "Готовый загрузочный образ Redvision OS.\n\nКонтрольная сумма — в файле `sha256sums.txt`:\n```bash\nsha256sum -c sha256sums.txt\n```\n" > /workspace/release_notes.txt
+                printf "split=0\niso=%s\n" "$ISO_NAME" > /workspace/release_meta
               fi
 
               chmod -R a+rX /workspace/release_files
-              chmod a+r /workspace/release_notes.txt
               ls -lh /workspace/release_files
-              cat /workspace/release_notes.txt
+              (cd /workspace/release_files && sha256sum -c sha256sums.txt)
             '
+
+      - name: Подготовка заметок к релизу
+        run: |
+          set -euo pipefail
+          . ./release_meta
+          if [ "$split" = "1" ]; then
+            cat > release_notes.txt <<EOF
+          Образ превышает лимит GitHub в 2 ГБ и разбит на части по 1900 МБ.
+
+          ### Как собрать ISO обратно
+
+          **Linux / macOS:**
+          \`\`\`bash
+          cat ${iso}.part.* > ${iso}
+          sha256sum -c sha256sums.txt
+          \`\`\`
+
+          **Windows (CMD):**
+          \`\`\`cmd
+          copy /b ${iso}.part.* ${iso}
+          \`\`\`
+
+          Контрольные суммы частей — в файле \`sha256sums.txt\`.
+          EOF
+          else
+            cat > release_notes.txt <<EOF
+          Готовый загрузочный образ Redvision OS.
+
+          ### Проверка контрольной суммы
+
+          Контрольная сумма образа — в файле \`sha256sums.txt\`:
+
+          **Linux / macOS:**
+          \`\`\`bash
+          sha256sum -c sha256sums.txt
+          \`\`\`
+
+          **Windows (PowerShell):**
+          \`\`\`powershell
+          Get-FileHash ${iso} -Algorithm SHA256
+          \`\`\`
+          EOF
+          fi
+          cat release_notes.txt
 
       - name: Проверка файлов релиза
         run: |
