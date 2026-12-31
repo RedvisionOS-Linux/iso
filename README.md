@@ -4,19 +4,22 @@
 
 ## Скачивание и подготовка образа
 
-Готовые образы публикуются в разделе **[Releases](https://https://github.com)**.
+Готовые образы публикуются в разделе **[Releases](https://github.com/RedvisionOS-Linux/iso/releases)**.
 
 Если образ превышает лимит GitHub в 2 ГБ, он автоматически разбивается на части по 1.9 ГБ (`.iso.part.aa`, `.iso.part.ab`). Перед записью на флешку объедините их в один файл:
 
 **Linux / macOS:**
 ```bash
 cat redvision-os-*.iso.part.* > redvision-os.iso
+sha256sum -c sha256sums.txt
 ```
 
 **Windows (CMD):**
 ```cmd
 copy /b redvision-os-*.iso.part.* redvision-os.iso
 ```
+
+Контрольные суммы (`sha256sums.txt`) прикладываются к каждому релизу. Если образ опубликован одним файлом, проверить его можно командой `sha256sum -c sha256sums.txt` (Linux/macOS) или `certutil -hashfile <файл> SHA256` (Windows).
 
 ## Запись на флешку и запуск
 

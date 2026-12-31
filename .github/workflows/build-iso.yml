@@ -3,12 +3,19 @@ name: Build Redvision OS ISO
 on:
   workflow_dispatch:
 
+concurrency:
+  group: redvision-iso-release
+  cancel-in-progress: false
+
 jobs:
   build-iso:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Освобождение места на диске раннера
         run: |
+          set -euo pipefail
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
           df -h
 
@@ -17,14 +24,25 @@ jobs:
 
       - name: Сборка и подготовка ISO в контейнере Arch Linux
         run: |
+          set -euo pipefail
+          rm -rf out release_files release_notes.txt
+          mkdir -p out release_files
           docker run --privileged --rm \
-            -v "${{ github.workspace }}:/workspace" \
-            archlinux:latest bash -c '
-              pacman -Syu --noconfirm archiso git grub
+            -v "$PWD:/workspace" \
+            archlinux:latest bash -euo pipefail -c '
+              pacman -Syu --noconfirm --needed archiso git grub
               mkdir -p /workspace/out /workspace/release_files
               mkarchiso -v -w /tmp/work -o /workspace/out /workspace
 
-              ISO_FILE=$(ls /workspace/out/*.iso | head -n 1)
+              shopt -s nullglob
+              isos=(/workspace/out/*.iso)
+              if [ "${#isos[@]}" -ne 1 ]; then
+                echo "ERROR: expected exactly one ISO in /workspace/out, found ${#isos[@]}" >&2
+                ls -la /workspace/out >&2
+                exit 1
+              fi
+
+              ISO_FILE=${isos[0]}
               ISO_NAME=$(basename "$ISO_FILE")
               FILE_SIZE=$(stat -c%s "$ISO_FILE")
               LIMIT=2093796556
@@ -32,14 +50,32 @@ jobs:
               if [ "$FILE_SIZE" -gt "$LIMIT" ]; then
                 echo "Размер образа превышает 1.95 ГБ, разбиваем на части по 1900 МБ..."
                 split -b 1900M "$ISO_FILE" "/workspace/release_files/${ISO_NAME}.part."
-                printf "Образ превышает лимит GitHub в 2 ГБ и разбит на части.\n\n### Как собрать ISO обратно:\n**Linux / macOS:**\n\`\`\`bash\ncat ${ISO_NAME}.part.* > ${ISO_NAME}\n\`\`\`\n\n**Windows (CMD):**\n\`\`\`cmd\ncopy /b ${ISO_NAME}.part.* ${ISO_NAME}\n\`\`\`\n" > /workspace/release_notes.txt
+                (cd /workspace/release_files && sha256sum "${ISO_NAME}.part."* > sha256sums.txt)
+                printf "Образ превышает лимит GitHub в 2 ГБ и разбит на части по 1900 МБ.\n\n### Как собрать ISO обратно:\n**Linux / macOS:**\n```bash\ncat ${ISO_NAME}.part.* > ${ISO_NAME}\nsha256sum -c sha256sums.txt\n```\n\n**Windows (CMD):**\n```cmd\ncopy /b ${ISO_NAME}.part.* ${ISO_NAME}\n```\n\nКонтрольные суммы частей — в файле `sha256sums.txt`.\n" > /workspace/release_notes.txt
               else
                 echo "Размер образа в пределах лимита 2 ГБ, публикуем целиком."
                 mv "$ISO_FILE" "/workspace/release_files/${ISO_NAME}"
-                echo "Готовый загрузочный образ Redvision OS." > /workspace/release_notes.txt
+                (cd /workspace/release_files && sha256sum "${ISO_NAME}" > sha256sums.txt)
+                printf "Готовый загрузочный образ Redvision OS.\n\nКонтрольная сумма — в файле `sha256sums.txt`:\n```bash\nsha256sum -c sha256sums.txt\n```\n" > /workspace/release_notes.txt
               fi
-              chmod -R 777 /workspace/release_files /workspace/release_notes.txt
+
+              chmod -R a+rX /workspace/release_files
+              chmod a+r /workspace/release_notes.txt
+              ls -lh /workspace/release_files
+              cat /workspace/release_notes.txt
             '
+
+      - name: Проверка файлов релиза
+        run: |
+          set -euo pipefail
+          files=(release_files/*)
+          if [ "${#files[@]}" -lt 2 ]; then
+            echo "ERROR: release_files is empty or missing sha256sums.txt" >&2
+            ls -la release_files >&2 || true
+            exit 1
+          fi
+          test -s release_notes.txt
+          ls -lh release_files
 
       - name: Публикация ISO в GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -48,5 +84,6 @@ jobs:
           name: Redvision OS Build #${{ github.run_number }}
           body_path: release_notes.txt
           files: release_files/*
+          fail_on_unmatched_files: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
